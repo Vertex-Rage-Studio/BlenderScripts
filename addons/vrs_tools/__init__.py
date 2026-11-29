@@ -25,6 +25,7 @@ _tools = {}
 _errors = {}
 _category_panels = {}
 _keymap_items = []
+_extended_panels = []
 
 
 def load_tool(name):
@@ -67,12 +68,16 @@ def refresh_tools():
             shortcut = getattr(module, "SHORTCUT", None)
             if shortcut is not None and not isinstance(shortcut, str):
                 raise ValueError("SHORTCUT must be a string like 'ctrl shift A'")
+            panel = getattr(module, "PANEL", None)
+            if panel is not None and not isinstance(panel, str):
+                raise ValueError("PANEL must be a string like 'RENDER_PT_format'")
             _tools[name] = {
                 "label": label,
                 "category": category.strip() or "General",
                 "tooltip": tooltip,
                 "order": order,
                 "shortcut": shortcut,
+                "panel": panel,
             }
         except Exception as exc:
             _errors[name] = str(exc)
@@ -114,11 +119,11 @@ class VRS_OT_refresh_tools(bpy.types.Operator):
     def execute(self, context):
         refresh_tools()
         sync_category_panels()
+        sync_panel_buttons()
         sync_keymaps()
         for window in context.window_manager.windows:
             for area in window.screen.areas:
-                if area.type == 'VIEW_3D':
-                    area.tag_redraw()
+                area.tag_redraw()
         level = {'WARNING'} if _errors else {'INFO'}
         self.report(level, f"Loaded {len(_tools)} tools; {len(_errors)} errors")
         return {'FINISHED'}
@@ -149,20 +154,32 @@ class VRS_PT_tools(bpy.types.Panel):
                     box.label(text=line)
 
 
-def draw_category(self, context):
-    column = self.layout.column(align=True)
-    category_tools = sorted(
-        ((name, tool) for name, tool in _tools.items()
-         if tool["category"] == self.bl_label),
+def draw_tool_buttons(layout, shown):
+    tools = sorted(
+        ((name, tool) for name, tool in _tools.items() if shown(tool)),
         key=lambda item: (item[1]["order"], item[1]["label"].casefold(), item[0]),
     )
-    for name, tool in category_tools:
-        column.operator("vrs_tools.run", text=tool["label"]).tool_id = name
+    for name, tool in tools:
+        layout.operator("vrs_tools.run", text=tool["label"]).tool_id = name
+
+
+def draw_category(self, context):
+    category = self.bl_label
+    draw_tool_buttons(
+        self.layout.column(align=True),
+        lambda tool: not tool["panel"] and tool["category"] == category,
+    )
+
+
+# Added to the Blender panels that tools name in PANEL, so self is that panel
+def draw_panel_tools(self, context):
+    panel = self.bl_idname
+    draw_tool_buttons(self.layout.row(align=True), lambda tool: tool["panel"] == panel)
 
 
 def sync_category_panels():
     categories = sorted(
-        {tool["category"] for tool in _tools.values()},
+        {tool["category"] for tool in _tools.values() if not tool["panel"]},
         key=lambda category: (category.casefold(), category),
     )
     if list(_category_panels) == categories:
@@ -191,6 +208,26 @@ def unregister_category_panels():
     for panel in reversed(list(_category_panels.values())):
         bpy.utils.unregister_class(panel)
     _category_panels.clear()
+
+
+def sync_panel_buttons():
+    unregister_panel_buttons()
+    for name, tool in _tools.items():
+        if not tool["panel"]:
+            continue
+        panel = getattr(bpy.types, tool["panel"], None)
+        if panel is None:
+            _errors[name] = f"Unknown PANEL: {tool['panel']}"
+            continue
+        if panel not in _extended_panels:
+            panel.prepend(draw_panel_tools)
+            _extended_panels.append(panel)
+
+
+def unregister_panel_buttons():
+    for panel in _extended_panels:
+        panel.remove(draw_panel_tools)
+    _extended_panels.clear()
 
 
 def sync_keymaps():
@@ -227,11 +264,13 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     sync_category_panels()
+    sync_panel_buttons()
     sync_keymaps()
 
 
 def unregister():
     unregister_keymaps()
+    unregister_panel_buttons()
     unregister_category_panels()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

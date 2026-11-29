@@ -99,6 +99,8 @@ order to `1000`. Categories sort alphabetically, buttons sort by order, then lab
 Set `HIDDEN = True` to keep a script out of the panel (as in `hello_world.py`).
 Return a string to show a message in Blender, or return nothing.
 
+Set `PANEL = "RENDER_PT_format"` to move the buton out of the sidebar to another one (e.g. `resolution_1080p.py`).
+
 Click the **Refresh Tools** icon in the panel header after adding or removing files, or changing their button
 details. Changes inside a script take effect on the next click without refreshing.
 Restart Blender after editing the add-on itself or shared modules imported by a script.
@@ -109,6 +111,6 @@ with `from ._common import helper` (not used currently, trying to keep the scrip
 small and self-contained :P).
 
 Keep scene changes inside `run(context)`: files are also executed during discovery.
-The context comes from the 3D View, so check the current mode and selection where
-needed. Failed scripts show an error; full tracebacks go to Blender's console.
+The context comes from the 3D View (or from the editor of the `PANEL`), so check the
+current mode and selection where needed. Failed scripts show an error; full tracebacks go to Blender's console.
 Errors don't roll back partial changes, but one Ctrl+Z undoes them. Undo doesn't cover file writes.
