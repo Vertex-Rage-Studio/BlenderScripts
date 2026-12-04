@@ -71,6 +71,9 @@ def refresh_tools():
             panel = getattr(module, "PANEL", None)
             if panel is not None and not isinstance(panel, str):
                 raise ValueError("PANEL must be a string like 'RENDER_PT_format'")
+            disabled_reason = getattr(module, "disabled_reason", None)
+            if disabled_reason is not None and not callable(disabled_reason):
+                raise ValueError("disabled_reason must be a function taking context")
             _tools[name] = {
                 "label": label,
                 "category": category.strip() or "General",
@@ -78,10 +81,19 @@ def refresh_tools():
                 "order": order,
                 "shortcut": shortcut,
                 "panel": panel,
+                "disabled_reason": disabled_reason,
             }
         except Exception as exc:
             _errors[name] = str(exc)
             traceback.print_exc()
+
+
+# returns why the tool can't run right now or None when it can
+def tool_disabled_reason(name, context):
+    check = _tools[name]["disabled_reason"]
+    if check is None:
+        return None
+    return check(context)
 
 
 class VRS_OT_run_tool(bpy.types.Operator):
@@ -93,7 +105,13 @@ class VRS_OT_run_tool(bpy.types.Operator):
 
     @classmethod
     def description(cls, context, properties):
-        return _tools.get(properties.tool_id, {}).get("tooltip", "Run a VRS helper")
+        tool = _tools.get(properties.tool_id)
+        if tool is None:
+            return "Run a VRS helper"
+        reason = tool_disabled_reason(properties.tool_id, context)
+        if reason:
+            return f"{tool['tooltip']}.\nDisabled: {reason}"
+        return tool["tooltip"]
 
     def execute(self, context):
         if self.tool_id not in _tools:
@@ -154,19 +172,23 @@ class VRS_PT_tools(bpy.types.Panel):
                     box.label(text=line)
 
 
-def draw_tool_buttons(layout, shown):
+def draw_tool_buttons(layout, context, shown):
     tools = sorted(
         ((name, tool) for name, tool in _tools.items() if shown(tool)),
         key=lambda item: (item[1]["order"], item[1]["label"].casefold(), item[0]),
     )
     for name, tool in tools:
-        layout.operator("vrs_tools.run", text=tool["label"]).tool_id = name
+        # each button gets its own row, so one can be greyed out without the others
+        row = layout.row(align=True)
+        row.enabled = tool_disabled_reason(name, context) is None
+        row.operator("vrs_tools.run", text=tool["label"]).tool_id = name
 
 
 def draw_category(self, context):
     category = self.bl_label
     draw_tool_buttons(
         self.layout.column(align=True),
+        context,
         lambda tool: not tool["panel"] and tool["category"] == category,
     )
 
@@ -174,7 +196,11 @@ def draw_category(self, context):
 # Added to the Blender panels that tools name in PANEL, so self is that panel
 def draw_panel_tools(self, context):
     panel = self.bl_idname
-    draw_tool_buttons(self.layout.row(align=True), lambda tool: tool["panel"] == panel)
+    draw_tool_buttons(
+        self.layout.row(align=True),
+        context,
+        lambda tool: tool["panel"] == panel,
+    )
 
 
 def sync_category_panels():

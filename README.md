@@ -47,6 +47,8 @@ other, not both, or the two copies clash.
 | Setup | Collapse Outliners | Collapses every Outliner in all workspaces. Needs Object Mode. Switches through the workspaces for a moment, then goes back to the current one. |
 | Setup | Toggle Asset Browser | Opens an Asset Browser on the left quarter of the 3D View, or closes it if it's already there. Also closes it when used from inside the Asset Browser. Reopens with the last width, library, catalog, search and display settings (saved per workspace in the blend file). Shortcut: Ctrl+Shift+A. |
 | Setup | Toggle Collisions and LODs | Hides or shows collision meshes (`UBX_`, `USP_`, `UCP_`, `UCX_`) and LOD levels (`_LOD1`, `_LOD2`...) that are parented to another object, in the whole scene. Turns them off in viewports and in renders. If any of them is still on, it hides all; otherwise it shows all. |
+| UV | Select Off-Grid Islands | Selects the faces of every UV island whose bounding box isn't on whole texture pixels (in edito mode). Replaces the current selection and switches to face select mode and skips hidden islands. Needs Zen UV. |
+| UV | Snap Selected Islands to Grid | Moves each UV island that has a selected face so the lower left corner of its bounding box lands on the nearest pixel (edit mode). The island moves as a whole and keeps its shape. Needs Zen UV. |
 
 The Naming tools print a warning when a new name already exists and Blender adds `.001`.
 Linked library data is skipped; the console says which file to rename it in.
@@ -100,6 +102,8 @@ Set `HIDDEN = True` to keep a script out of the panel (as in `hello_world.py`).
 Return a string to show a message in Blender, or return nothing.
 
 Set `PANEL = "RENDER_PT_format"` to move the buton out of the sidebar to another one (e.g. `resolution_1080p.py`).
+
+Add `disabled_reason(context)` to grey the button out when the tool cant run. Return the reason as a string (for the tooltip) or `None` when it can run. Called on every redraw of the panel. Changes need refresh.
 
 Click the **Refresh Tools** icon in the panel header after adding or removing files, or changing their button
 details. Changes inside a script take effect on the next click without refreshing.
